@@ -26,22 +26,45 @@
 #include "core/sdm_types.h"
 #include "sdm_comp_display_builtin.h"
 #include "debug_handler.h"
+#include "sdm_comp_service.h"
+
+#include <thread>
 
 #define __CLASS__ "SDMCompImpl"
 
 namespace sdm {
 
 int SDMCompImpl::Init() {
+  lock_guard<recursive_mutex> obj(recursive_mutex_);
+  sdm_comp_service_ = new SDMCompService(this);
+  int ret = sdm_comp_service_->Init();
+  if (ret != 0) {
+    DLOGE("SDMCompService Init failed!! %d\n", ret);
+    return ret;
+  }
+  std::thread ([=] { SDMCompService::QRTREventHandler(sdm_comp_service_); }).detach();
+
   DisplayError error = CoreInterface::CreateCore(&buffer_allocator_, &buffer_sync_handler_,
                                                  NULL, &core_intf_);
   if (error != kErrorNone) {
     DLOGE("Failed to create CoreInterface");
+    sdm_comp_service_->Deinit();
+    delete sdm_comp_service_;
+    sdm_comp_service_ = nullptr;
     return -EINVAL;
   }
+
   return 0;
 }
 
 int SDMCompImpl::Deinit() {
+  lock_guard<recursive_mutex> obj(recursive_mutex_);
+  if (sdm_comp_service_) {
+    sdm_comp_service_->Deinit();
+    delete sdm_comp_service_;
+    sdm_comp_service_ = nullptr;
+  }
+
   DisplayError error = CoreInterface::DestroyCore();
   if (error != kErrorNone) {
     DLOGE("Display core de-initialization failed. Error = %d", error);
@@ -52,16 +75,12 @@ int SDMCompImpl::Deinit() {
 
 int SDMCompImpl::CreateDisplay(SDMCompDisplayType display_type, CallbackInterface *callback,
                                Handle *disp_hnd) {
+  lock_guard<recursive_mutex> obj(recursive_mutex_);
   if (!disp_hnd || display_type >= kSDMCompDisplayTypeMax) {
     return -EINVAL;
   }
 
   int status = 0;
-
-  if (display_builtin_[display_type]) {
-    *disp_hnd = display_builtin_[display_type];
-    return status;
-  }
 
   HWDisplaysInfo hw_displays_info = {};
   DisplayError error = core_intf_->GetDisplaysStatus(&hw_displays_info);
@@ -87,15 +106,15 @@ int SDMCompImpl::CreateDisplay(SDMCompDisplayType display_type, CallbackInterfac
     }
 
     DLOGI("Create builtin display, id = %d, type = %d", info.display_id, display_type);
-    display_builtin_[display_type] = new SDMCompDisplayBuiltIn(core_intf_, callback,
+    SDMCompDisplayBuiltIn *display_builtin = new SDMCompDisplayBuiltIn(core_intf_, callback,
                                                                display_type, info.display_id);
-    status = display_builtin_[display_type]->Init();
+    status = display_builtin->Init();
     if (status) {
-      delete display_builtin_[display_type];
-      display_builtin_[display_type] = nullptr;
+      delete display_builtin;
+      display_builtin = nullptr;
       return status;
     }
-    *disp_hnd = display_builtin_[display_type];
+    *disp_hnd = display_builtin;
     break;
   }
 
@@ -103,6 +122,7 @@ int SDMCompImpl::CreateDisplay(SDMCompDisplayType display_type, CallbackInterfac
 }
 
 int SDMCompImpl::DestroyDisplay(Handle disp_hnd) {
+  lock_guard<recursive_mutex> obj(recursive_mutex_);
   if (!disp_hnd) {
     DLOGE("Display handle is NULL");
     return -EINVAL;
@@ -120,6 +140,7 @@ int SDMCompImpl::DestroyDisplay(Handle disp_hnd) {
 
 int SDMCompImpl::GetDisplayAttributes(Handle disp_hnd,
                                           SDMCompDisplayAttributes *display_attributes) {
+  lock_guard<recursive_mutex> obj(recursive_mutex_);
   if (!disp_hnd) {
     DLOGE("Invalid input param disp_hnd %d, display_attributes %d", disp_hnd, display_attributes);
     return -EINVAL;
@@ -131,6 +152,7 @@ int SDMCompImpl::GetDisplayAttributes(Handle disp_hnd,
 
 
 int SDMCompImpl::ShowBuffer(Handle disp_hnd, BufferHandle *buf_handle, int32_t *retire_fence) {
+  lock_guard<recursive_mutex> obj(recursive_mutex_);
   if (!disp_hnd || !buf_handle || !retire_fence) {
     DLOGE("Invalid input param disp_hnd %d, buf_handle %d, retire_fence %d", disp_hnd, buf_handle,
           retire_fence);
@@ -141,6 +163,28 @@ int SDMCompImpl::ShowBuffer(Handle disp_hnd, BufferHandle *buf_handle, int32_t *
   return sdm_comp_display->ShowBuffer(buf_handle, retire_fence);
 }
 
+int SDMCompImpl::SetColorModeWithRenderIntent(Handle disp_hnd, struct ColorMode mode) {
+  lock_guard<recursive_mutex> obj(recursive_mutex_);
+  if (!disp_hnd) {
+    DLOGE("Invalid input param disp_hnd %d", disp_hnd);
+    return -EINVAL;
+  }
+
+  SDMCompDisplayBuiltIn *sdm_comp_display = reinterpret_cast<SDMCompDisplayBuiltIn *>(disp_hnd);
+  return sdm_comp_display->SetColorModeWithRenderIntent(mode);
+}
+
+int SDMCompImpl::GetColorModes(Handle disp_hnd, uint32_t *out_num_modes,
+                               struct ColorMode *out_modes) {
+  lock_guard<recursive_mutex> obj(recursive_mutex_);
+  if (!disp_hnd || !out_num_modes || !out_modes) {
+    DLOGE("Invalid input param disp_hnd %d, out_num_modes %d, out_modes %d", disp_hnd, out_num_modes,
+          out_modes);
+    return -EINVAL;
+  }
+
+  SDMCompDisplayBuiltIn *sdm_comp_display = reinterpret_cast<SDMCompDisplayBuiltIn *>(disp_hnd);
+  return sdm_comp_display->GetColorModes(out_num_modes, out_modes);
+}
+
 }  // namespace sdm
-
-

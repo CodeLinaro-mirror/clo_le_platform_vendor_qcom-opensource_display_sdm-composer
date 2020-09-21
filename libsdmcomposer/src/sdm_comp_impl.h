@@ -28,13 +28,18 @@
 #include <core/core_interface.h>
 #include <errno.h>
 
+#include <mutex>
+
 #include "sdm_comp_buffer_sync_handler.h"
 #include "sdm_comp_buffer_allocator.h"
 #include "sdm_comp_interface.h"
 #include "core/display_interface.h"
-#include "sdm_comp_display_builtin.h"
+#include "sdm_comp_service.h"
 
 namespace sdm {
+
+using std::recursive_mutex;
+using std::lock_guard;
 
 class SDMCompImpl : public SDMCompInterface {
  public:
@@ -49,11 +54,15 @@ class SDMCompImpl : public SDMCompInterface {
   virtual int DestroyDisplay(Handle disp_hnd);
   virtual int GetDisplayAttributes(Handle disp_hnd, SDMCompDisplayAttributes *display_attributes);
   virtual int ShowBuffer(Handle disp_hnd, BufferHandle *buf_handle, int32_t *retire_fence);
+  virtual int SetColorModeWithRenderIntent(Handle disp_hnd, struct ColorMode mode);
+  virtual int GetColorModes(Handle disp_hnd, uint32_t *out_num_modes,
+                            struct ColorMode *out_modes);
 
   CoreInterface *core_intf_ = nullptr;
   SDMCompBufferAllocator buffer_allocator_;
   SDMCompBufferSyncHandler buffer_sync_handler_;
-  SDMCompDisplayBuiltIn *display_builtin_[kSDMCompDisplayTypeMax] = { nullptr };
+  SDMCompService *sdm_comp_service_ = nullptr;
+  recursive_mutex recursive_mutex_;
 };
 
 }  // namespace sdm
