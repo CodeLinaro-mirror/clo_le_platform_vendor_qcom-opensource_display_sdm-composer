@@ -31,7 +31,6 @@
 #define __SDMCOMP_SERVICE_EXTN_INTF_H__
 
 #include "libqrtr.h"
-#include "sdm_comp_interface.h"
 
 #define EXTN_LIB_NAME "libsdmcompserviceextn.so"
 #define CREATE_SDMCOMP_SERVICE_EXTN "CreateSDMCompServiceExtn"
@@ -39,8 +38,7 @@
 
 class SDMCompServiceExtnIntf;
 
-typedef int (*CreateSDMCompExtnIntf)(int qrtr_fd, sdm::SDMCompInterface *sdm_comp_intf,
-                                     SDMCompServiceExtnIntf **intf);
+typedef int (*CreateSDMCompExtnIntf)(int qrtr_fd, SDMCompServiceExtnIntf **intf);
 typedef int (*DestroySDMCompExtnIntf)(SDMCompServiceExtnIntf *intf);
 
 class SDMCompServiceExtnIntf {
