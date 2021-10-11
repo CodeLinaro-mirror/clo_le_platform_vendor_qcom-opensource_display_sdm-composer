@@ -1,5 +1,5 @@
 /*
-* Copyright (c) 2020, The Linux Foundation. All rights reserved.
+* Copyright (c) 2020-2021, The Linux Foundation. All rights reserved.
 *
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
@@ -36,6 +36,7 @@
 #include "sdm_comp_debugger.h"
 #include "formats.h"
 #include "utils/fence.h"
+#include "utils/rect.h"
 
 
 #define __CLASS__ "SDMCompDisplayBuiltIn"
@@ -72,7 +73,7 @@ int SDMCompDisplayBuiltIn::Init() {
   display_intf_->GetConfig(active_config_, &variable_info_);
   display_intf_->SetCompositionState(kCompositionGPU, false);
 
-  CreateLayerStack();
+  CreateLayerSet();
   error = display_intf_->GetStcColorModes(&stc_mode_list_);
   if (error != kErrorNone) {
     DLOGW("Failed to get Stc color modes, error %d", error);
@@ -85,7 +86,7 @@ int SDMCompDisplayBuiltIn::Init() {
 
   return status;
 cleanup:
-  DestroyLayerStack();
+  DestroyLayerSet();
   core_intf_->DestroyDisplay(display_intf_);
   return status;
 }
@@ -103,7 +104,7 @@ int SDMCompDisplayBuiltIn::Deinit() {
     }
   }
 
-  DestroyLayerStack();
+  DestroyLayerSet();
   error = core_intf_->DestroyDisplay(display_intf_);
   if (error != kErrorNone) {
     DLOGE("Display destroy failed. Error = %d", error);
@@ -112,23 +113,26 @@ int SDMCompDisplayBuiltIn::Deinit() {
   return 0;
 }
 
-int SDMCompDisplayBuiltIn::GetDisplayAttributes(int config_idx,
-                                                SDMCompDisplayAttributes *display_attributes) {
-  if (!display_attributes) {
+int SDMCompDisplayBuiltIn::GetNumVariableInfoConfigs(uint32_t *count) {
+  if (!count) {
     return -EINVAL;
   }
-  DisplayConfigVariableInfo variable_info = {};
+  DisplayError error = display_intf_->GetNumVariableInfoConfigs(count);
+  if (error != kErrorNone) {
+    return -EINVAL;
+  }
+  return 0;
+}
 
-  display_intf_->GetConfig(config_idx, &variable_info);
-  display_attributes->x_res = variable_info.x_pixels;
-  display_attributes->y_res = variable_info.y_pixels;
-  display_attributes->x_dpi = variable_info_.x_dpi;
-  display_attributes->y_dpi = variable_info_.y_dpi;
-  display_attributes->vsync_period = variable_info_.vsync_period_ns;
-  display_attributes->is_yuv = variable_info_.is_yuv;
-  display_attributes->fps = variable_info.fps;
-  display_attributes->smart_panel = variable_info.smart_panel;
-
+int SDMCompDisplayBuiltIn::GetDisplayConfig(int config_idx,
+                                            DisplayConfigVariableInfo *variable_info) {
+  if (!variable_info) {
+    return -EINVAL;
+  }
+  DisplayError error = display_intf_->GetConfig(config_idx, variable_info);
+  if (error != kErrorNone) {
+    return -EINVAL;
+  }
   return 0;
 }
 
@@ -305,7 +309,7 @@ int SDMCompDisplayBuiltIn::GetColorModes(uint32_t *out_num_modes, struct ColorMo
   return 0;
 }
 
-void SDMCompDisplayBuiltIn::CreateLayerStack() {
+void SDMCompDisplayBuiltIn::CreateLayerSet() {
   Layer *layer = new Layer();
   layer->flags.updating = 1;
 
@@ -323,15 +327,14 @@ void SDMCompDisplayBuiltIn::CreateLayerStack() {
   layer->frame_rate = variable_info_.fps;
   layer->blending = kBlendingPremultiplied;
 
-  layer_stack_.layers.push_back(layer);
+  layer_set_.push_back(layer);
 }
 
-void SDMCompDisplayBuiltIn::DestroyLayerStack() {
+void SDMCompDisplayBuiltIn::DestroyLayerSet() {
   // Remove any layer if any and clear layer stack
-  for (Layer *layer : layer_stack_.layers) {
-    delete layer;
-  }
-  layer_stack_.layers.clear();
+  for (Layer *layer : layer_set_)
+      delete layer;
+  layer_set_.clear();
 }
 
 int SDMCompDisplayBuiltIn::PrepareLayerStack(BufferHandle *buf_handle) {
@@ -339,8 +342,10 @@ int SDMCompDisplayBuiltIn::PrepareLayerStack(BufferHandle *buf_handle) {
     DLOGE("buf_handle pointer is null");
     return -EINVAL;
   }
-  Layer *layer = layer_stack_.layers.at(0);
+  Layer *layer = layer_set_.at(0);
   BufferFormat buf_format = GetSDMCompFormat(layer->input_buffer.format);
+  LayerRect src_crop = LayerRect(buf_handle->src_crop.left, buf_handle->src_crop.top,
+                                 buf_handle->src_crop.right, buf_handle->src_crop.bottom);
 
   layer->input_buffer.width = buf_handle->width;
   layer->input_buffer.height = buf_handle->height;
@@ -354,9 +359,16 @@ int SDMCompDisplayBuiltIn::PrepareLayerStack(BufferHandle *buf_handle) {
   layer->frame_rate = variable_info_.fps;
   layer->blending = kBlendingPremultiplied;
   layer->src_rect = LayerRect(0, 0, buf_handle->width, buf_handle->height);
+  if (IsValid(src_crop) && Contains(layer->src_rect, src_crop)) {
+    layer->src_rect = src_crop;
+  }
 
-  DLOGI("WxHxF %dx%dx%d", layer->input_buffer.width, layer->input_buffer.height,
-        layer->input_buffer.format);
+  DLOGI("WxHxF %dx%dx%d Crop[LTRB] [%.0f %.0f %.0f %.0f]", layer->input_buffer.width,
+        layer->input_buffer.height, layer->input_buffer.format, layer->src_rect.left,
+        layer->src_rect.top, layer->src_rect.right, layer->src_rect.bottom);
+
+  for (auto &it : layer_set_)
+    layer_stack_.layers.push_back(it);
 
   return 0;
 }

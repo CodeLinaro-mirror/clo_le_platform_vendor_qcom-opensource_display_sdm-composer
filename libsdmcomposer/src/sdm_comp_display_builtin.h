@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020, The Linux Foundation. All rights reserved.
+ * Copyright (c) 2020-2021, The Linux Foundation. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are
@@ -64,12 +64,13 @@ class SDMCompDisplayBuiltIn : public DisplayEventHandler {
   SDMCompDisplayType GetDisplayType() { return display_type_; }
   int SetPanelBrightness(float brightness_level);
   int SetMinPanelBrightness(float min_brightness);
-  int GetDisplayAttributes(int config_idx, SDMCompDisplayAttributes *display_attributes);
+  int GetNumVariableInfoConfigs(uint32_t *count);
+  int GetDisplayConfig(int config_idx, DisplayConfigVariableInfo *variable_info);
   int SetDisplayConfig(int config_idx);
 
  private:
-  void CreateLayerStack();
-  void DestroyLayerStack();
+  void CreateLayerSet();
+  void DestroyLayerSet();
   int PrepareLayerStack(BufferHandle *buf_handle);
 
   void PopulateColorModes();
@@ -93,6 +94,7 @@ class SDMCompDisplayBuiltIn : public DisplayEventHandler {
   std::map<ColorPrimaries, TransferMap> color_mode_map_ = {};
   float min_panel_brightness_ = 0.0f;
   bool validated_ = false;
+  std::vector<Layer *> layer_set_ = {};
 };
 
 }  // namespace sdm
