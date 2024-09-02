@@ -67,7 +67,6 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "core/ipc_interface.h"
 #include "vm_interface.h"
 #include "private/generic_payload.h"
-#include "sdm_comp_debugger.h"
 
 #define __CLASS__ "SDMCompImpl"
 
@@ -108,11 +107,6 @@ int SDMCompImpl::Init() {
     return -EINVAL;
   }
   ref_count_++;
-
-  SDMCompDebugHandler *sdm_comp_dbg_handler =
-                       static_cast<SDMCompDebugHandler *>(SDMCompDebugHandler::Get());
-  sdm_comp_dbg_handler->GetProperty(ENABLE_ROUNDED_CORNER, &rc_enabled_);
-  DLOGI("RC status: %d", rc_enabled_);
 
   return 0;
 }
@@ -217,8 +211,6 @@ int SDMCompImpl::DestroyDisplay(Handle disp_hnd) {
       display_builtin_[disp_type] = nullptr;
     }
   }
-  first_commit_ = true;
-
   return 0;
 }
 
@@ -243,20 +235,6 @@ int SDMCompImpl::ShowBuffer(Handle disp_hnd, BufferHandle *buf_handle, int32_t *
   }
 
   SDMCompDisplayBuiltIn *sdm_comp_display = reinterpret_cast<SDMCompDisplayBuiltIn *>(disp_hnd);
-
-  // RC resources available after first cycle so enable RC need two commits.
-  if(rc_enabled_ && first_commit_) {
-    sdm_comp_display->ShowBuffer(buf_handle, retire_fence);
-    int ret = buffer_sync_handler_.SyncWait(*retire_fence);
-    if (ret) {
-      DLOGW("syncwait failed err:%d", ret);
-    }
-
-    close(*retire_fence);
-    close(buf_handle->consumer_fence_fd);
-    first_commit_ = false;
-  }
-
   return sdm_comp_display->ShowBuffer(buf_handle, retire_fence);
 }
 
@@ -379,10 +357,13 @@ int SDMCompImpl::OnEvent(SDMCompServiceEvents event, ...) {
 void SDMCompImpl::HandlePendingEvents() {
   for (auto pending_event : pending_events_) {
     SDMCompDisplayType display_type = pending_event.second;
+    if (!display_builtin_[display_type]) {
+      continue;
+    }
+
     switch (pending_event.first) {
     case kEventSetDisplayConfig: {
       uint32_t num_configs = 0;
-      bool foundConfig = false;
       int err = display_builtin_[display_type]->GetNumVariableInfoConfigs(&num_configs);
       for (uint32_t config_idx = 0; config_idx < num_configs; config_idx++) {
         DisplayConfigVariableInfo variable_info = {};
@@ -394,28 +375,14 @@ void SDMCompImpl::HandlePendingEvents() {
               variable_info.smart_panel != disp_configs_[display_type].smart_panel) {
             continue;
           }
-
           err = display_builtin_[display_type]->SetDisplayConfig(config_idx);
           if (err != 0) {
             continue;
           }
-
-          foundConfig = true;
           DLOGI("Setting display config idx %d, WxH %dx%d, fps %d, %s panel for display type %d",
                 config_idx, variable_info.x_pixels, variable_info.y_pixels, variable_info.fps,
                 disp_configs_[display_type].smart_panel ? "cmdmode" : "videomode", display_type);
-          display_builtin_[display_type]->SetMixerConfig(disp_configs_[display_type].mixer_width,
-                                                         disp_configs_[display_type].mixer_height);
           break;
-        }
-      }
-
-      // TODO(user): Need to fix why config not coming properly
-      if (!foundConfig) {
-        DLOGW("Failed to find the current config, set the default config as 0");
-        err = display_builtin_[display_type]->SetDisplayConfig(0);
-        if (err != 0) {
-          DLOGW("Failed to set config to secondary vm");
         }
       }
     } break;

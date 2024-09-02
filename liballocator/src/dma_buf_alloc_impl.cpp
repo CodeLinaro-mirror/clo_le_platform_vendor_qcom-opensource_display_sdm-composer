@@ -237,8 +237,6 @@ int DmaBufAllocator::CloneBuffer(const CloneData &data, BufferHandle *buffer_han
 void DmaBufAllocator::GetHeapInfo(AllocData *data, std::string *heap_name) {
   if (data->usage_hints.trusted_ui) {
     *heap_name = "qcom,tui";
-  } else if (data->usage_hints.tui_demura) {
-    *heap_name = "qcom,tui_demura";
   }
 }
 

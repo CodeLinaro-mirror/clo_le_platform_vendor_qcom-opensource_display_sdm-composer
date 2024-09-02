@@ -116,8 +116,6 @@ int SDMCompDisplayBuiltIn::Deinit() {
     DLOGE("Display destroy failed. Error = %d", error);
     return -EINVAL;
   }
-  first_commit_ = true;
-
   return 0;
 }
 
@@ -158,32 +156,13 @@ int SDMCompDisplayBuiltIn::SetDisplayConfig(int config_idx) {
   return 0;
 }
 
-void SDMCompDisplayBuiltIn::SetFrameBufferConfig() {
-  DisplayConfigVariableInfo fb_config;
-  display_intf_->GetFrameBufferConfig(&fb_config);
-  fb_config.x_pixels = mixer_config_.width;
-  fb_config.y_pixels = mixer_config_.height;
-  display_intf_->SetFrameBufferConfig(fb_config);
-}
-
-void SDMCompDisplayBuiltIn::SetMixerConfig(uint32_t width, uint32_t height) {
-  mixer_config_.width = width;
-  mixer_config_.height = height;
-  SetFrameBufferConfig();
-}
-
 int SDMCompDisplayBuiltIn::GetDisplayAttributes(SDMCompDisplayAttributes *display_attributes) {
   if (!display_attributes) {
     return -EINVAL;
   }
 
-  // 1. When DS is not enabled, Layers are to be rendered at display resolution, which is same as
-  //    LM config.
-  // 2. When DS is enabled (for AI scaler), layers are to be rendered at resolution less than
-  //    display resolution. In this scenario, LM is reconfigured to new resolution.
-  // So in both scenarios, mixer attributes can be considered as Display attributes.
-  display_attributes->x_res = mixer_config_.width;
-  display_attributes->y_res = mixer_config_.height;
+  display_attributes->x_res = variable_info_.x_pixels;
+  display_attributes->y_res = variable_info_.y_pixels;
   display_attributes->x_dpi = variable_info_.x_dpi;
   display_attributes->y_dpi = variable_info_.y_dpi;
   display_attributes->vsync_period = variable_info_.vsync_period_ns;
@@ -212,24 +191,7 @@ int SDMCompDisplayBuiltIn::ShowBuffer(BufferHandle *buf_handle, int32_t *retire_
       DLOGW("Prepare failed. Error = %d", error);
       return -EINVAL;
     }
-
-    // Cache layer, if demura is configured, demura layer will be created in Prepare() function
-    demura_layer_ = nullptr;
-    for (auto &layer : layer_stack_.layers) {
-      if (layer->flags.is_demura) {
-        DLOGI("Demura layer is present");
-        demura_layer_ = layer;
-      }
-    }
-
-    // RC resources available after first cycle so enable skip_validate from 2nd cycle
-    if (!first_commit_) {
-      validated_ = true;
-    }
-  } else {
-    if (demura_layer_ != nullptr) {
-      layer_stack_.layers.push_back(demura_layer_);
-    }
+    validated_ = true;
   }
 
   DisplayError error = display_intf_->Commit(&layer_stack_);
@@ -240,7 +202,6 @@ int SDMCompDisplayBuiltIn::ShowBuffer(BufferHandle *buf_handle, int32_t *retire_
   Layer *layer = layer_stack_.layers.at(0);
   *retire_fence = Fence::Dup(layer_stack_.retire_fence);
   buf_handle->consumer_fence_fd = Fence::Dup(layer->input_buffer.release_fence);
-  first_commit_ = false;
 
   return 0;
 }
@@ -432,8 +393,6 @@ int SDMCompDisplayBuiltIn::PrepareLayerStack(BufferHandle *buf_handle) {
   if (IsValid(src_crop)) {
     layer->src_rect = Intersection(src_crop, layer->src_rect);
   }
-  layer->dst_rect.right = (float)mixer_config_.width;
-  layer->dst_rect.bottom = (float)mixer_config_.height;
 
   DLOGI("WxHxF %dx%dx%d Crop[LTRB] [%.0f %.0f %.0f %.0f]", layer->input_buffer.width,
         layer->input_buffer.height, layer->input_buffer.format, layer->src_rect.left,
