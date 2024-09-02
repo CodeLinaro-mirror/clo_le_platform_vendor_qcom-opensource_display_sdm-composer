@@ -57,21 +57,7 @@ class SDMCompBufferAllocator : public BufferAllocator {
   virtual int GetBufferLayout(const AllocatedBufferInfo &buf_info, uint32_t stride[4],
                               uint32_t offset[4], uint32_t *num_planes);
 
-  virtual int SetBufferInfo(LayerBufferFormat format, int *target,
-                            uint64_t *flags);
-  virtual int GetAlignedWidthAndHeight(int width, int height, int format,
-                                       uint32_t alloc_type, int *aligned_width,
-                                       int *aligned_height);
-  virtual bool GetSDMColorSpace(const int int_dataspace,
-                                QtiDataspace *dataspace);
-  virtual LayerBufferFormat GetSDMFormat(const int32_t &source,
-                                         const int32_t flags,
-                                         const int64_t compression_type);
-  virtual DisplayError ColorMetadataToDataspace(Dataspace ds,
-                                                uint32_t *int_dataspace);
-  virtual int32_t TranslateFromLegacyDataspace(const int32_t &legacy_ds);
-
-private:
+ private:
   void GetAlignedWidthAndHeight(int width, int height, uint32_t *aligned_width,
                                 uint32_t *aligned_height);
 };

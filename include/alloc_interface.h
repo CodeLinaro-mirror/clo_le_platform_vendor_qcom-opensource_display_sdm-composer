@@ -61,7 +61,6 @@ struct AllocData {
     union {
       struct {
         uint32_t trusted_ui : 1;  //!< Denotes buffer to be allocated from trusted ui heap.
-        uint32_t tui_demura : 2;  //!< Denotes buffer to be allocated from trusted ui demura heap.
       };
       uint64_t hints;
     };

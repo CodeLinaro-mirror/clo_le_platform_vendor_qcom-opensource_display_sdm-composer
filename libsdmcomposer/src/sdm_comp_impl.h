@@ -129,8 +129,6 @@ class SDMCompImpl : public SDMCompInterface, SDMCompServiceCbIntf {
   SDMCompServiceDispConfigs disp_configs_[kSDMCompDisplayTypeMax] = {};
   std::map<SDMCompServiceEvents, SDMCompDisplayType> pending_events_ = {};
   std::shared_ptr<SDMCompIPCImpl> ipc_intf_;
-  bool first_commit_ = true;
-  int rc_enabled_ = 0;
 };
 
 }  // namespace sdm

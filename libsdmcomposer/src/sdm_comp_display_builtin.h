@@ -73,8 +73,6 @@ class SDMCompDisplayBuiltIn : public DisplayEventHandler {
   int GetNumVariableInfoConfigs(uint32_t *count);
   int GetDisplayConfig(int config_idx, DisplayConfigVariableInfo *variable_info);
   int SetDisplayConfig(int config_idx);
-  void SetFrameBufferConfig();
-  void SetMixerConfig(uint32_t width, uint32_t height);
 
  private:
   void CreateLayerSet();
@@ -88,7 +86,6 @@ class SDMCompDisplayBuiltIn : public DisplayEventHandler {
   CoreInterface *core_intf_ = NULL;
   DisplayInterface *display_intf_ = NULL;
   DisplayConfigVariableInfo variable_info_ = {};
-  SDMCompMixerConfig mixer_config_ = {};
   CallbackInterface *callback_ = NULL;
   SDMCompDisplayType display_type_;
   int display_id_ = -1;
@@ -103,10 +100,8 @@ class SDMCompDisplayBuiltIn : public DisplayEventHandler {
   std::map<ColorPrimaries, TransferMap> color_mode_map_ = {};
   float min_panel_brightness_ = 0.0f;
   bool validated_ = false;
-  bool first_commit_ = true;
   std::vector<Layer *> layer_set_ = {};
   BufferHandle cached_buf_handle_;
-  Layer *demura_layer_ = nullptr;
 };
 
 }  // namespace sdm

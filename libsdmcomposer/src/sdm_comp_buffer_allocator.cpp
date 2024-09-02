@@ -59,11 +59,6 @@ int SDMCompBufferAllocator::AllocateBuffer(BufferInfo *buffer_info) {
   data.format = GetSDMCompFormat(buffer_config.format);
   data.uncached = true;
   data.usage_hints.trusted_ui = true;
-  if (buffer_config.tui_demura) {
-    data.usage_hints.trusted_ui = false;
-    data.usage_hints.tui_demura = true;
-  }
-
   int error = alloc_intf->AllocBuffer(&data, buffer_handle);
   if (error != 0) {
     DLOGE("Allocation failed WxHxF %dx%dx%d, uncached %d", data.width, data.height, data.format,
@@ -149,36 +144,6 @@ void SDMCompBufferAllocator::GetAlignedWidthAndHeight(int width, int height,
 
   *aligned_width = ALIGN(width, 32);
   *aligned_height = ALIGN(height, 32);
-}
-
-int SDMCompBufferAllocator::SetBufferInfo(LayerBufferFormat format, int *target,
-                                          uint64_t *flags) {
-  return 0;
-}
-int SDMCompBufferAllocator::GetAlignedWidthAndHeight(int width, int height,
-                                                     int format,
-                                                     uint32_t alloc_type,
-                                                     int *aligned_width,
-                                                     int *aligned_height) {
-  return 0;
-}
-bool SDMCompBufferAllocator::GetSDMColorSpace(const int int_dataspace,
-                                              QtiDataspace *dataspace) {
-  return false;
-}
-LayerBufferFormat
-SDMCompBufferAllocator::GetSDMFormat(const int32_t &source, const int32_t flags,
-                                     const int64_t compression_type) {
-  return kFormatInvalid;
-}
-DisplayError
-SDMCompBufferAllocator::ColorMetadataToDataspace(Dataspace ds,
-                                                 uint32_t *int_dataspace) {
-  return kErrorNone;
-}
-int32_t
-SDMCompBufferAllocator::TranslateFromLegacyDataspace(const int32_t &legacy_ds) {
-  return 0;
 }
 
 }  // namespace sdm
